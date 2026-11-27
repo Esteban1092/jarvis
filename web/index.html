@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jarvis — Asistente de voz</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div>
+      <h1>JARVIS</h1>
+      <p class="subtitle">Asistente de voz en español</p>
+    </div>
+  </div>
+  <nav class="top-actions">
+    <a class="link-holo" href="holo.html">Modo holograma</a>
+  </nav>
+</header>
+
+<main class="layout">
+  <section class="panel panel-orb" aria-label="Estado de Jarvis">
+    <div class="orb-wrap">
+      <div id="orb" class="orb orb-idle" role="img" aria-label="Orbe de Jarvis">
+        <div class="orb-core"></div>
+        <div class="orb-ring ring-1"></div>
+        <div class="orb-ring ring-2"></div>
+        <div class="orb-ring ring-3"></div>
+      </div>
+      <p id="orb-label" class="orb-label">En espera</p>
+    </div>
+
+    <canvas id="waveCanvas" class="wave-canvas" width="640" height="120" aria-label="Ondas de voz"></canvas>
+
+    <div class="meter-row">
+      <span class="meter-label">Nivel del micrófono</span>
+      <div class="meter" aria-hidden="true"><div id="energyMeter" class="meter-fill"></div></div>
+      <span id="energyValue" class="meter-value">0%</span>
+    </div>
+    <p class="vad-note">Detección por energía de sonido (en v1 no hay palabra de activación real)</p>
+
+    <div class="controls">
+      <button id="talkBtn" class="btn btn-talk" type="button">Hablar</button>
+      <label class="switch-row">
+        <input id="alwaysListenToggle" type="checkbox">
+        <span class="switch" aria-hidden="true"></span>
+        <span>Escuchar siempre</span>
+      </label>
+      <label class="switch-row">
+        <input id="voiceToggle" type="checkbox" checked>
+        <span class="switch" aria-hidden="true"></span>
+        <span>Voz</span>
+      </label>
+    </div>
+    <p class="hint">Pulsa "Hablar" y suéltalo para enviar tu voz. Con "Escuchar siempre" activo, Jarvis graba solo cuando detecta sonido.</p>
+  </section>
+
+  <section class="panel panel-chat" aria-label="Conversación">
+    <div class="chat-header">
+      <h2>Conversación</h2>
+      <span id="statusLine" class="status-line">Comprobando servicios de voz…</span>
+    </div>
+
+    <div id="agentChips" class="agent-chips" role="group" aria-label="Agentes">
+      <button class="chip chip-all is-active" type="button" data-agent="">General</button>
+    </div>
+
+    <div id="chatLog" class="chat-log" aria-live="polite">
+      <div class="message message-jarvis">
+        <span class="message-tag">Jarvis</span>
+        <p>Hola, Esteban. Estoy listo. Puedes escribirme o pulsar "Hablar".</p>
+      </div>
+    </div>
+
+    <form id="chatForm" class="chat-form">
+      <label class="sr-only" for="chatInput">Escribe tu mensaje</label>
+      <input id="chatInput" type="text" placeholder="Escribe tu mensaje…" autocomplete="off">
+      <button class="btn btn-send" type="submit">Enviar</button>
+    </form>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Jarvis v1 — funciona sin internet, salvo los servicios de voz del servidor.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

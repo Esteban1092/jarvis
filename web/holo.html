@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jarvis — Modo holograma</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #000; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    color: #00d4ff;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    width: 100vw;
+    height: 100vh;
+  }
+  .cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .cell-top-left .orb { transform: rotate(0deg); }
+  .cell-top-right .orb { transform: rotate(90deg); }
+  .cell-bottom-right .orb { transform: rotate(180deg); }
+  .cell-bottom-left .orb { transform: rotate(270deg); }
+
+  .orb {
+    position: relative;
+    width: min(26vmin, 220px);
+    height: min(26vmin, 220px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .orb-core {
+    width: 58%;
+    height: 58%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #bff1ff 0%, #00d4ff 38%, #006a8a 78%, #00384d 100%);
+    box-shadow: 0 0 34px rgba(0, 212, 255, 0.65), 0 0 90px rgba(0, 212, 255, 0.28);
+    animation: orb-pulse 2.2s ease-in-out infinite;
+  }
+  .orb-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 212, 255, 0.25);
+    pointer-events: none;
+  }
+  .ring-1 { inset: 6%; border-style: dashed; animation: spin 24s linear infinite; }
+  .ring-2 { inset: -3%; border-color: rgba(0, 212, 255, 0.14); animation: spin-rev 36s linear infinite; }
+  .ring-3 { inset: -9%; border-color: rgba(0, 212, 255, 0.08); }
+
+  @keyframes orb-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.07); }
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin-rev { to { transform: rotate(-360deg); } }
+
+  .caption {
+    position: fixed;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: rgba(0, 212, 255, 0.75);
+    text-align: center;
+    z-index: 10;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .back {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: #00d4ff;
+    text-decoration: none;
+    border: 1px solid rgba(0, 212, 255, 0.5);
+    border-radius: 999px;
+    padding: 6px 14px;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 10;
+  }
+  .back:hover { background: rgba(0, 212, 255, 0.15); }
+  @media (max-width: 600px) {
+    .caption { white-space: normal; width: 92vw; }
+  }
+</style>
+</head>
+<body>
+  <a class="back" href="index.html">Volver al HUD</a>
+
+  <div class="grid" aria-label="Modo holograma: orbe repetido en cuatro cuadrantes">
+    <div class="cell cell-top-left">
+      <div class="orb" role="img" aria-label="Orbe de Jarvis, rotado 0 grados">
+        <div class="orb-core"></div>
+        <div class="orb-ring ring-1"></div>
+        <div class="orb-ring ring-2"></div>
+        <div class="orb-ring ring-3"></div>
+      </div>
+    </div>
+    <div class="cell cell-top-right">
+      <div class="orb" role="img" aria-label="Orbe de Jarvis, rotado 90 grados">
+        <div class="orb-core"></div>
+        <div class="orb-ring ring-1"></div>
+        <div class="orb-ring ring-2"></div>
+        <div class="orb-ring ring-3"></div>
+      </div>
+    </div>
+    <div class="cell cell-bottom-left">
+      <div class="orb" role="img" aria-label="Orbe de Jarvis, rotado 270 grados">
+        <div class="orb-core"></div>
+        <div class="orb-ring ring-1"></div>
+        <div class="orb-ring ring-2"></div>
+        <div class="orb-ring ring-3"></div>
+      </div>
+    </div>
+    <div class="cell cell-bottom-right">
+      <div class="orb" role="img" aria-label="Orbe de Jarvis, rotado 180 grados">
+        <div class="orb-core"></div>
+        <div class="orb-ring ring-1"></div>
+        <div class="orb-ring ring-2"></div>
+        <div class="orb-ring ring-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="caption">Modo holograma — coloca la pirámide sobre la pantalla</p>
+</body>
+</html>
