@@ -1,0 +1,1 @@
+{"forwardPorts":[8765],"image":"mcr.microsoft.com/devcontainers/python:3.12","name":"Jarvis v1","portsAttributes":{"8765":{"label":"Jarvis v1","onAutoForward":"openPreview"}},"postCreateCommand":"pip install -r requirements.txt","postStartCommand":"nohup python server.py > jarvis.log 2>&1 &"}
