@@ -1,1 +1,128 @@
-# Here are your Instructions
+# Jarvis v1 — asistente de voz en español
+
+Jarvis es el asistente personal de Esteban: habla en español, escucha por voz,
+tiene varios agentes (Ventas, Agenda, Sarita, Finanzas y General) y un modo
+holograma para pirámide casera. Funciona en su computadora con Windows y en
+GitHub Codespaces.
+
+> **Nota:** este repo ya existía con un intento viejo (abril-mayo 2026, carpetas
+> `frontend/` y `backend/`) que pedía MongoDB y claves de servicios externos.
+> La v1 vive en la raíz del repo (`server.py`, `web/`, `agents.json`) y **no usa
+> esas carpetas**. No se borraron por precaución.
+
+## Qué tiene la v1
+
+- **HUD estilo Jarvis**: orbe animado, ondas de voz y chat, en español.
+- **Voz**: escucha (STT) y responde hablando (TTS).
+  - TTS con `edge-tts` (voz es-MX-JorgeNeural, gratis, sin clave; necesita internet).
+  - STT con `faster-whisper` (modelo base, ~145 MB, se descarga solo la primera
+    vez; funciona sin internet después de descargado).
+  - Si el servidor no tiene voz instalada, el navegador usa Web Speech API
+    (Chrome/Edge) como alternativa.
+- **Detección de sonido**: por energía del micrófono + botón "Hablar".
+  En la v1 **no hay palabra de activación real** ("Hey Jarvis") porque eso
+  necesita un modelo de wake word de pago o entrenado. Está en el plan de la v2.
+- **Agentes**: Ventas, Agenda, Sarita, Finanzas y General. El router manda cada
+  mensaje al agente que toca según palabras clave. Cada agente tiene su rol, su
+  forma de responder y sus datos (precios de webs, fechas de Nelo y DiDi, el
+  regalo de Sarita).
+- **Modo holograma**: vista de 4 cuadrantes (0°/90°/180°/270°) con fondo negro
+  para pirámide holográfica casera (efecto Pepper's ghost). Ver `HARDWARE.md`.
+- **Opcional**: si pones `GEMINI_API_KEY` en `.env`, las respuestas las genera
+  Gemini (2.5 Flash). Sin clave, Jarvis responde con sus respuestas locales y
+  funciona igual.
+
+## Qué NO tiene la v1
+
+- Palabra de activación real ("Hey Jarvis").
+- Control de la casa, llamadas o mensajes de WhatsApp (eso es otro proyecto).
+- Holograma real: el modo holograma es la ilusión Pepper's ghost.
+- Conexión a Google Calendar o Gmail (la Agenda v1 solo responde con lo que
+  sabe, no lee tu calendario real).
+
+## Instalación en Windows (tu PC)
+
+1. **Descarga el código**: en https://github.com/Esteban1092/jarvis pulsa el
+   botón verde **Code → Download ZIP**, descomprímelo donde quieras (por
+   ejemplo en `C:\jarvis`). O si tienes Git: `git clone https://github.com/Esteban1092/jarvis.git`.
+2. **Instala Python** (solo si no lo tienes): abre https://www.python.org/downloads/,
+   descarga Python 3.11 o más nuevo, y al instalar **marca la casilla
+   "Add python.exe to PATH"**. Es gratis y no pide tarjeta.
+3. **Doble clic en `iniciar-jarvis.bat`**. La primera vez tarda unos minutos:
+   crea el entorno, instala las voces y abre Jarvis en tu navegador en
+   `http://127.0.0.1:8765/`.
+4. Para usarlo después, solo vuelve a hacer doble clic en `iniciar-jarvis.bat`.
+   Para apagarlo, cierra la ventana negra con Ctrl+C.
+5. **Permiso de micrófono**: la primera vez el navegador te pedirá permiso
+   para usar el micrófono. Acepta, si no, no te puede escuchar.
+
+> La primera vez que uses la voz, se descarga el modelo de transcripción
+> (~145 MB). Después ya funciona sin descargar nada. En una conexión lenta
+> puedes usar el modelo pequeño: crea el archivo `.env` con la línea
+> `JARVIS_STT_MODEL=tiny` antes de arrancar.
+
+## Instalación en GitHub Codespaces
+
+1. Abre https://github.com/Esteban1092/jarvis en tu navegador.
+2. Pulsa el botón verde **Code → Codespaces → Create codespace on main**.
+3. Espera a que se arme solo: instala las dependencias y arranca Jarvis.
+4. Cuando esté listo, abre el puerto **8765** (te aparece una notificación).
+
+> Si el Codespace te da un error de facturación, es el problema de pago que
+> tiene la cuenta de GitHub. En ese caso usa la instalación de Windows de
+> arriba, que no depende de GitHub.
+
+## Cómo agregar un agente nuevo
+
+1. Abre `agents.json`.
+2. Copia el bloque de un agente y cambia `id`, `name`, `role`, `style`,
+   `keywords` (palabras que activan a ese agente), `greeting` y `fallback`
+   (respuestas locales).
+3. Si usas Gemini, también pon su `system_prompt`.
+4. Guarda y reinicia el servidor. El chip del agente nuevo aparece solo en el HUD.
+
+## Cómo funciona la voz (resumen)
+
+- **Hablar**: el botón "Hablar" graba mientras lo aprietas; al soltarlo manda
+  el audio al servidor (`/api/stt`) o usa el reconocimiento del navegador.
+- **Escuchar siempre**: el micrófono mide la energía del sonido; cuando
+  detecta voz, graba solo, y cuando te callas ~1 segundo, manda el audio.
+- **Responder hablando**: cada respuesta se genera en audio con `edge-tts` y
+  se reproduce. Si no hay internet, usa la voz del navegador.
+- **Si algo de voz falla**, Jarvis sigue funcionando con texto.
+
+## Si algo falla
+
+- **El modelo de voz tarda mucho en bajar**: usa el modelo pequeño. En el
+  archivo `.env` pon la línea `JARVIS_STT_MODEL=tiny` y vuelve a arrancar.
+  Es menos preciso, pero baja más rápido.
+- **Jarvis no habla**: revisa que tengas internet (la voz del servidor se
+  genera en línea). Sin internet, Jarvis usa la voz del navegador.
+- **Jarvis no te escucha**: revisa el permiso de micrófono del navegador
+  (candado al lado de la dirección → Micrófono → Permitir).
+- **El puerto 8765 está ocupado**: otro programa ya usa ese puerto. Cierra el
+  otro Jarvis o arranca con otro puerto: `JARVIS_PORT=8766 python server.py`
+  (en Windows: `set JARVIS_PORT=8766` y luego `python server.py`).
+
+## Seguridad
+
+- **Nunca hay claves en el código.** La clave de Gemini (opcional) va en el
+  archivo `.env`, que no se sube a GitHub (está en `.gitignore`).
+- Copia `.env.example` como `.env` y pon ahí tu clave si la usas.
+- El servidor solo escucha en tu propia computadora (`127.0.0.1`); nadie
+  desde fuera puede entrar a tu Jarvis.
+
+## Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `server.py` | El servidor (Python, solo librería estándar) |
+| `web/index.html`, `web/styles.css`, `web/app.js` | El HUD |
+| `web/holo.html` | El modo holograma |
+| `agents.json` | El registro de agentes |
+| `requirements.txt` | Dependencias de voz |
+| `iniciar-jarvis.bat` | Arranque con doble clic en Windows |
+| `iniciar-jarvis.sh` | Arranque en Linux/macOS/Codespaces |
+| `.devcontainer/devcontainer.json` | Configuración de Codespaces |
+| `HARDWARE.md` | Cómo hacer la pirámide y qué es un holograma real |
+| `.env.example` | Ejemplo de configuración (sin claves) |
