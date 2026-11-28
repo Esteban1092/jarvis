@@ -26,6 +26,12 @@ GitHub Codespaces.
   mensaje al agente que toca según palabras clave. Cada agente tiene su rol, su
   forma de responder y sus datos (precios de webs, fechas de Nelo y DiDi, el
   regalo de Sarita).
+- **Búsqueda en internet (v1.1)**: dile "busca en internet..." o pregúntale
+  directo "qué es...", "quién es...", "cuánto cuesta..." y Jarvis busca en la
+  web (DuckDuckGo + Wikipedia, sin claves) y te responde con lo que encontró.
+  Si tienes Gemini, le pasa los resultados para que responda con datos
+  actuales en vez de inventar. Las preguntas de Ventas, Finanzas, Agenda y
+  Sarita nunca se van a buscar: se responden con tus datos.
 - **Modo holograma**: vista de 4 cuadrantes (0°/90°/180°/270°) con fondo negro
   para pirámide holográfica casera (efecto Pepper's ghost). Ver `HARDWARE.md`.
 - **Opcional**: si pones `GEMINI_API_KEY` en `.env`, las respuestas las genera
@@ -51,6 +57,8 @@ GitHub Codespaces.
 3. **Doble clic en `iniciar-jarvis.bat`**. La primera vez tarda unos minutos:
    crea el entorno, instala las voces y abre Jarvis en tu navegador en
    `http://127.0.0.1:8765/`.
+   **Desde tu teléfono (misma Wi-Fi)**: abre `http://IP-de-tu-PC:8765` — la IP
+   te la muestra la ventana negra al arrancar ("Desde tu teléfono...").
 4. Para usarlo después, solo vuelve a hacer doble clic en `iniciar-jarvis.bat`.
    Para apagarlo, cierra la ventana negra con Ctrl+C.
 5. **Permiso de micrófono**: la primera vez el navegador te pedirá permiso
@@ -109,8 +117,10 @@ GitHub Codespaces.
 - **Nunca hay claves en el código.** La clave de Gemini (opcional) va en el
   archivo `.env`, que no se sube a GitHub (está en `.gitignore`).
 - Copia `.env.example` como `.env` y pon ahí tu clave si la usas.
-- El servidor solo escucha en tu propia computadora (`127.0.0.1`); nadie
-  desde fuera puede entrar a tu Jarvis.
+- El servidor escucha en tu red local (no solo en tu PC) para que puedas
+  abrirlo desde tu teléfono con la misma Wi-Fi. No está expuesto a internet:
+  solo quien esté en tu Wi-Fi puede abrirlo. Si no quieres eso, cambia
+  `("0.0.0.0", PORT)` por `("127.0.0.1", PORT)` en `server.py`.
 
 ## Archivos
 

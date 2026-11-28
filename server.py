@@ -8,21 +8,24 @@ Sin GEMINI_API_KEY, Jarvis responde con sus respuestas locales (agents.json).
 Nunca pongas claves en este archivo: usa el archivo .env (ver .env.example).
 """
 import hashlib
+import html
 import json
 import mimetypes
 import os
 import re
+import socket
 import tempfile
 import unicodedata
-import urllib.request
 import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.1"
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
-PORT = int(os.environ.get("JARVIS_PORT", "8765"))
+PORT = int(os.environ.get("PORT", os.environ.get("JARVIS_PORT", "8765")))
 DEFAULT_VOICE = os.environ.get("JARVIS_VOICE", "es-MX-JorgeNeural")
 MAX_STT_BYTES = 25 * 1024 * 1024
 MAX_TTS_CHARS = 1000
@@ -97,8 +100,10 @@ def route_agent(message, wanted=None):
         if agent["id"] == DEFAULT_AGENT:
             continue
         score = 0
-        for kw in agent.get("keywords", []):
-            if _norm(kw) and _norm(kw) in text:
+        # Se normalizan y se quitan duplicados: "cuánto" y "cuanto" son
+        # la misma palabra y no deben contar dos veces.
+        for kw in {_norm(k) for k in agent.get("keywords", [])}:
+            if kw and kw in text:
                 score += 1
         if score > best_score:
             best_score = score
@@ -124,15 +129,175 @@ def local_reply(agent_id, message):
     return fallbacks[idx]
 
 
-def gemini_reply(agent_id, message):
-    """Respuesta con Gemini (solo si hay GEMINI_API_KEY). None si falla."""
+# --- búsqueda en internet (sin claves, solo librería estándar) ------------------
+_DDG_URL = "https://lite.duckduckgo.com/lite/?q="
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/120.0 Safari/537.36"}
+# Palabras que delatan una pregunta para internet (ya normalizadas, sin
+# acentos). Solo se usan cuando el agente es General: las preguntas de
+# Ventas, Finanzas, Agenda o Sarita nunca se mandan a buscar.
+_SEARCH_WORDS = ("que es", "que son", "quien es", "quien", "cuando",
+                 "donde", "por que", "cuanto cuesta", "precio de",
+                 "noticias", "clima", "que significa", "quien gano",
+                 "resultado", "cuanto vale", "donde queda", "donde esta")
+
+
+def _wikipedia_search(query, count=5):
+    """Respaldo: busca en Wikipedia en español."""
+    try:
+        url = ("https://es.wikipedia.org/w/api.php?action=query&list=search"
+               "&srsearch=" + urllib.parse.quote(query) +
+               "&srlimit=" + str(count) + "&format=json")
+        req = urllib.request.Request(url, headers=_UA, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.load(resp)
+        out = []
+        for item in data.get("query", {}).get("search", []):
+            title = item.get("title", "")
+            out.append({
+                "title": title,
+                "snippet": re.sub(r"<[^>]+>", "",
+                                  item.get("snippet", "")).strip(),
+                "url": ("https://es.wikipedia.org/wiki/" +
+                        urllib.parse.quote(title.replace(" ", "_"))),
+            })
+        return out
+    except Exception as exc:  # noqa: BLE001
+        print(f"[wiki] error: {exc}")
+        return []
+
+
+def _ddg_lite_search(query, count=5):
+    """Resultados web de DuckDuckGo lite (sin clave)."""
+    results = []
+    try:
+        req = urllib.request.Request(
+            _DDG_URL + urllib.parse.quote(query),
+            headers=_UA, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            page = resp.read().decode("utf-8", "ignore")
+        for m in re.finditer(
+                r'class="result-link" href="([^"]+)"[^>]*>(.*?)</a>',
+                page, re.S):
+            url = html.unescape(m.group(1)).strip()
+            title = re.sub(r"<[^>]+>", "",
+                           html.unescape(m.group(2))).strip()
+            if not title or not url:
+                continue
+            results.append({"title": title, "snippet": "", "url": url})
+            if len(results) >= count:
+                break
+        snippets = re.findall(
+            r'class="result-snippet"[^>]*>(.*?)</td>', page, re.S)
+        for i, s in enumerate(snippets):
+            if i < len(results):
+                results[i]["snippet"] = re.sub(
+                    r"<[^>]+>", "", html.unescape(s)).strip()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[web] error: {exc}")
+    return results
+
+
+def _ddg_instant_answer(query, count=5):
+    """Respuestas directas de DuckDuckGo (resumen + temas relacionados)."""
+    try:
+        url = ("https://api.duckduckgo.com/?q=" +
+               urllib.parse.quote(query) +
+               "&format=json&no_html=1&skip_disambig=1")
+        req = urllib.request.Request(url, headers=_UA, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.load(resp)
+        out = []
+        if data.get("AbstractText"):
+            out.append({"title": data.get("Heading") or query,
+                        "snippet": data["AbstractText"],
+                        "url": data.get("AbstractURL", "")})
+        for item in data.get("RelatedTopics") or []:
+            if "Text" in item and item.get("FirstURL"):
+                text = item["Text"]
+                out.append({"title": text.split(" - ")[0][:80],
+                            "snippet": text,
+                            "url": item["FirstURL"]})
+            if len(out) >= count:
+                break
+        return out
+    except Exception as exc:  # noqa: BLE001
+        print(f"[ddg-api] error: {exc}")
+        return []
+
+
+def web_search(query, count=5):
+    """Busca en internet y devuelve [{title, snippet, url}].
+    Prueba en orden: DuckDuckGo lite, respuestas directas de DuckDuckGo
+    y Wikipedia. Sin claves ni dependencias."""
+    results = _ddg_lite_search(query, count)
+    if not results:
+        results = _ddg_instant_answer(query, count)
+    if not results:
+        results = _wikipedia_search(query, count)
+    return results
+
+
+def _clean_search_query(message):
+    """Quita las muletillas ("busca en internet", "quién es"...) y deja la
+    consulta limpia para el buscador."""
+    q = message.strip()
+    for phrase in ("busca en internet", "buscar en internet",
+                   "busca en google", "buscar en google",
+                   "busca por internet", "busca", "buscar",
+                   "en internet", "en google", "por internet",
+                   "quién es", "quien es", "qué es", "que es",
+                   "qué son", "que son", "qué significa", "que significa",
+                   "quién fue", "quien fue", "dónde queda", "donde queda",
+                   "dónde está", "donde esta", "cuándo es", "cuando es",
+                   "cuánto cuesta", "cuanto cuesta", "cuánto vale",
+                   "cuanto vale", "precio de", "dónde", "donde",
+                   "cuándo", "cuando", "cómo", "como"):
+        q = re.sub(r"(?i)\b" + re.escape(phrase) + r"\b", " ", q)
+    q = re.sub(r"\s+", " ", q).strip(" ¿?¡!.,")
+    return q or message.strip()
+
+
+def needs_search(message, agent_id):
+    """¿Esto se responde mejor buscando en internet?"""
+    text = _norm(message)
+    if ("busca" in text or "buscar" in text or "google" in text
+            or "internet" in text):
+        return True
+    if agent_id != "general":
+        return False
+    return any(w in text for w in _SEARCH_WORDS)
+
+
+def format_search_reply(results, query):
+    """Respuesta local con resultados de internet (sin Gemini)."""
+    lines = [f"Esto encontré en internet sobre “{query}”:"]
+    for r in results[:4]:
+        line = f"• {r['title']}"
+        if r.get("snippet"):
+            line += f" — {r['snippet']}"
+        lines.append(line)
+    lines.append("Si quieres, dime cuál abro y te lo leo completo.")
+    return "\n".join(lines)
+
+
+def gemini_reply(agent_id, message, context=None):
+    """Respuesta con Gemini (solo si hay GEMINI_API_KEY). None si falla.
+    Si hay context (resultados de internet), se le pasan a Gemini para que
+    responda con información actual y no invente."""
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         return None
     agent = AGENTS[agent_id]
+    full = message
+    if context:
+        full += ("\n\nInformación actual de internet (úsala para responder "
+                 "y no inventes datos; si algo no está ahí, dilo):\n"
+                 + context)
     payload = {
         "system_instruction": {"parts": [{"text": agent["system_prompt"]}]},
-        "contents": [{"parts": [{"text": message}]}],
+        "contents": [{"parts": [{"text": full}]}],
         "generationConfig": {"maxOutputTokens": 300, "temperature": 0.7},
     }
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
@@ -232,6 +397,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tts": tts_available(),
                 "stt": stt_available(),
                 "gemini": gemini_available(),
+                "web_search": True,
                 "voice": DEFAULT_VOICE,
             })
         if path == "/api/agents":
@@ -240,6 +406,13 @@ class Handler(BaseHTTPRequestHandler):
                  "style": a["style"]}
                 for a in _registry["agents"]
             ]})
+        if path == "/api/search":
+            qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+            query = urllib.parse.parse_qs(qs).get("q", [""])[0].strip()
+            if not query:
+                return self._send_json({"error": "falta ?q="}, 400)
+            return self._send_json(
+                {"query": query, "results": web_search(query)})
         # archivos estáticos de web/
         if path in ("/", "/index.html"):
             target = WEB_DIR / "index.html"
@@ -264,11 +437,32 @@ class Handler(BaseHTTPRequestHandler):
             if not message:
                 return self._send_json({"error": "mensaje vacío"}, 400)
             agent_id = route_agent(message, data.get("agent"))
-            reply = gemini_reply(agent_id, message)
-            source = "gemini"
+            reply = None
+            source = "local"
+            if needs_search(message, agent_id):
+                query = _clean_search_query(message)
+                results = web_search(query)
+                if results:
+                    context = "\n".join(
+                        f"- {r['title']}: {r.get('snippet', '')} "
+                        f"({r['url']})" for r in results[:5])
+                    reply = gemini_reply(agent_id, message, context)
+                    if reply is not None:
+                        source = "web+gemini"
+                    else:
+                        reply = format_search_reply(results, query)
+                        source = "web"
+                else:
+                    reply = ("Busqué en internet pero no pude cargar los "
+                             "resultados desde esta red. Revisa que la PC "
+                             "tenga internet y vuelve a intentarlo.")
+                    source = "web-error"
             if reply is None:
-                reply = local_reply(agent_id, message)
-                source = "local"
+                reply = gemini_reply(agent_id, message)
+                source = "gemini"
+                if reply is None:
+                    reply = local_reply(agent_id, message)
+                    source = "local"
             return self._send_json(
                 {"agent": agent_id, "reply": reply, "source": source})
         if path == "/api/tts":
@@ -324,9 +518,22 @@ class Handler(BaseHTTPRequestHandler):
         return self._send_json({"error": "no encontrado"}, 404)
 
 
+def _lan_ip():
+    """IP de la PC en la red local (para abrir Jarvis desde el teléfono)."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print(f"Jarvis v1 corriendo en http://127.0.0.1:{PORT}/")
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    print(f"Jarvis v{VERSION} corriendo en http://127.0.0.1:{PORT}/")
+    print(f"Desde tu teléfono (misma Wi-Fi): http://{_lan_ip()}:{PORT}/")
     print(f"TTS (edge-tts): {'sí' if tts_available() else 'no instalado'}")
     print(f"STT (faster-whisper): {'sí' if stt_available() else 'no instalado'}")
     print(f"Gemini: {'sí' if gemini_available() else 'no (respuestas locales)'}")
