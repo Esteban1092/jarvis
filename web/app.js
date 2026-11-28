@@ -39,7 +39,7 @@
   var energyValue = document.getElementById("energyValue");
 
   // Estado
-  var serverStatus = { tts: false, stt: false, gemini: false, version: "1.0.0" };
+  var serverStatus = { tts: false, stt: false, gemini: false, web_search: false, version: "1.1.0" };
   var selectedAgent = null; // null = el servidor enruta solo
   var voiceEnabled = true;
   var alwaysListening = false;
@@ -111,6 +111,9 @@
     } else {
       parts.push("Gemini: modo local");
     }
+    if (serverStatus.web_search) {
+      parts.push("Búsqueda en internet: lista");
+    }
     statusLine.textContent = parts.join(" · ");
     statusLine.classList.toggle("ok", serverStatus.tts && serverStatus.stt);
     statusLine.classList.toggle("warn", !(serverStatus.tts && serverStatus.stt));
@@ -123,6 +126,7 @@
         serverStatus.tts = !!data.tts;
         serverStatus.stt = !!data.stt;
         serverStatus.gemini = !!data.gemini;
+        serverStatus.web_search = !!data.web_search;
         if (data.version) serverStatus.version = data.version;
         renderStatus();
       })
