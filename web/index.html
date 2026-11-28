@@ -110,7 +110,17 @@
   <section class="panel panel-links" aria-label="Conexiones">
     <h2>Conexiones</h2>
     <ul id="connectionList" class="connection-list"></ul>
-    <p class="hint">Gmail, Calendario, Drive, Spotify e Instagram viven en Bro (Muse). Jarvis solo los abre en tu navegador.</p>
+    <div class="google-block">
+      <p id="googleStatus" class="hint">Google: comprobando…</p>
+      <a id="googleConnectBtn" class="btn btn-connect" href="/auth/google" hidden>Conectar Google</a>
+      <div id="googleData" hidden>
+        <h3>Últimos correos</h3>
+        <ul id="gmailList" class="mini-list"></ul>
+        <h3>Próximos eventos</h3>
+        <ul id="calendarList" class="mini-list"></ul>
+      </div>
+    </div>
+    <p class="hint">Drive, Spotify e Instagram viven en Bro (Muse). Jarvis solo los abre en tu navegador. Gmail y Calendario los lee Jarvis directo con tu cuenta de Google.</p>
     <div class="link-grid">
       <a href="https://mail.google.com" target="_blank" rel="noopener">Gmail</a>
       <a href="https://calendar.google.com" target="_blank" rel="noopener">Calendario</a>

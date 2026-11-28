@@ -122,6 +122,56 @@
     if (imageKeyNote) imageKeyNote.hidden = !!serverStatus.images;
   }
 
+  /* ---------- Google (Gmail + Calendario) ---------- */
+
+  var googleStatus = document.getElementById("googleStatus");
+  var googleConnectBtn = document.getElementById("googleConnectBtn");
+  var googleData = document.getElementById("googleData");
+  var gmailList = document.getElementById("gmailList");
+  var calendarList = document.getElementById("calendarList");
+
+  function renderMiniList(ul, items, emptyText) {
+    if (!ul) return;
+    ul.innerHTML = "";
+    if (!items || !items.length) {
+      var li = document.createElement("li");
+      li.textContent = emptyText;
+      ul.appendChild(li);
+      return;
+    }
+    items.forEach(function (item) {
+      var li = document.createElement("li");
+      li.textContent = item;
+      ul.appendChild(li);
+    });
+  }
+
+  function loadGoogle() {
+    if (!googleStatus) return;
+    fetch("/api/google/status")
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (data && data.connected) {
+          googleStatus.textContent = "Google: conectado" + (data.email ? " (" + data.email + ")" : "");
+          if (googleConnectBtn) googleConnectBtn.hidden = true;
+          if (googleData) googleData.hidden = false;
+          fetch("/api/gmail").then(function (r) { return r.json(); }).then(function (g) {
+            renderMiniList(gmailList, (g.emails || []).map(function (e) { return e.subject + " — " + e.from; }), "Sin correos recientes.");
+          }).catch(function () { renderMiniList(gmailList, [], "No se pudo leer el correo."); });
+          fetch("/api/calendar").then(function (r) { return r.json(); }).then(function (c) {
+            renderMiniList(calendarList, (c.events || []).map(function (e) { return e.summary + " — " + e.start; }), "Sin eventos próximos.");
+          }).catch(function () { renderMiniList(calendarList, [], "No se pudo leer el calendario."); });
+        } else {
+          googleStatus.textContent = "Google: sin conectar. Conéctalo para que Jarvis lea tu correo y tu calendario.";
+          if (googleConnectBtn) googleConnectBtn.hidden = false;
+          if (googleData) googleData.hidden = true;
+        }
+      })
+      .catch(function () {
+        googleStatus.textContent = "Google: no se pudo comprobar la conexión.";
+      });
+  }
+
   /* ---------- Imágenes ---------- */
 
   var imageForm = document.getElementById("imageForm");
@@ -739,6 +789,7 @@
   loadStatus();
   loadAgents();
   loadSkills();
+  loadGoogle();
   setOrbFromState();
   requestAnimationFrame(drawWave);
 })();
