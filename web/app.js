@@ -1,8 +1,9 @@
-/* Jarvis v1 — lógica del HUD.
+/* Jarvis v1.2 — lógica del HUD.
    Contrato del servidor (mismo origen, puerto 8765):
-   GET  /api/status  -> { tts, stt, gemini, version }
+   GET  /api/status  -> { tts, stt, gemini, version, images }
    GET  /api/agents  -> { agents: [{ id, name, ... }] }
    POST /api/chat    -> { agent, reply, source }
+   POST /api/image   -> { ok, image } (data URI; 503 si falta la clave Gemini)
    POST /api/tts     -> audio/mpeg (503 si no está instalado)
    POST /api/stt     -> { text }    (503 si no está instalado)
    Sin librerías externas. Todo el texto en español.
@@ -39,7 +40,7 @@
   var energyValue = document.getElementById("energyValue");
 
   // Estado
-  var serverStatus = { tts: false, stt: false, gemini: false, web_search: false, version: "1.1.0" };
+  var serverStatus = { tts: false, stt: false, gemini: false, web_search: false, images: false, version: "1.2.0" };
   var selectedAgent = null; // null = el servidor enruta solo
   var voiceEnabled = true;
   var alwaysListening = false;
@@ -92,6 +93,98 @@
     return div;
   }
 
+  /* ---------- Conexiones ---------- */
+
+  var connectionList = document.getElementById("connectionList");
+  var imageKeyNote = document.getElementById("imageKeyNote");
+
+  function renderConnections() {
+    if (!connectionList) return;
+    var rows = [
+      ["Cerebro (Gemini)", serverStatus.gemini ? "conectado" : "modo local"],
+      ["Imágenes", serverStatus.images ? "listas" : "falta la clave de Gemini"],
+      ["Búsqueda en internet", serverStatus.web_search ? "lista" : "no disponible"],
+      ["Voz del servidor", serverStatus.tts ? "lista" : "navegador"],
+      ["Reconocimiento de voz", serverStatus.stt ? "servidor" : "navegador"]
+    ];
+    connectionList.innerHTML = "";
+    rows.forEach(function (row) {
+      var li = document.createElement("li");
+      var name = document.createElement("span");
+      name.textContent = row[0];
+      var state = document.createElement("span");
+      state.className = "conn-state";
+      state.textContent = row[1];
+      li.appendChild(name);
+      li.appendChild(state);
+      connectionList.appendChild(li);
+    });
+    if (imageKeyNote) imageKeyNote.hidden = !!serverStatus.images;
+  }
+
+  /* ---------- Imágenes ---------- */
+
+  var imageForm = document.getElementById("imageForm");
+  var imageInput = document.getElementById("imageInput");
+  var imageStatus = document.getElementById("imageStatus");
+  var imageResult = document.getElementById("imageResult");
+  var imageHistory = document.getElementById("imageHistory");
+
+  function addToHistory(dataUri, prompt) {
+    if (!imageHistory) return;
+    var img = document.createElement("img");
+    img.src = dataUri;
+    img.alt = prompt;
+    img.title = prompt;
+    img.className = "history-thumb";
+    img.addEventListener("click", function () {
+      if (!imageResult) return;
+      imageResult.innerHTML = "";
+      var big = document.createElement("img");
+      big.src = dataUri;
+      big.alt = prompt;
+      imageResult.appendChild(big);
+    });
+    imageHistory.insertBefore(img, imageHistory.firstChild);
+    while (imageHistory.children.length > 6) {
+      imageHistory.removeChild(imageHistory.lastChild);
+    }
+  }
+
+  if (imageForm) {
+    imageForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var prompt = (imageInput.value || "").trim();
+      if (!prompt) return;
+      imageStatus.textContent = "Generando imagen…";
+      if (imageResult) imageResult.innerHTML = "";
+      fetch("/api/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: prompt })
+      })
+        .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+        .then(function (wrapped) {
+          if (wrapped.ok && wrapped.data && wrapped.data.image) {
+            imageStatus.textContent = "";
+            var img = document.createElement("img");
+            img.src = wrapped.data.image;
+            img.alt = prompt;
+            imageResult.appendChild(img);
+            addToHistory(wrapped.data.image, prompt);
+            imageInput.value = "";
+          } else {
+            var msg = (wrapped.data && wrapped.data.error) ? wrapped.data.error : "No se pudo generar la imagen.";
+            imageStatus.textContent = msg;
+            if (wrapped.data && wrapped.data.needs_key && imageKeyNote) imageKeyNote.hidden = false;
+          }
+        })
+        .catch(function () {
+          imageStatus.textContent = "No pude contactar al servidor. Revisa que esté corriendo e inténtalo de nuevo.";
+        });
+    });
+  }
+
   /* ---------- Estado del servidor y agentes ---------- */
 
   function renderStatus() {
@@ -127,8 +220,10 @@
         serverStatus.stt = !!data.stt;
         serverStatus.gemini = !!data.gemini;
         serverStatus.web_search = !!data.web_search;
+        serverStatus.images = !!data.images;
         if (data.version) serverStatus.version = data.version;
         renderStatus();
+        renderConnections();
       })
       .catch(function () {
         serverStatus.tts = false;
@@ -136,6 +231,7 @@
         serverStatus.gemini = false;
         statusLine.textContent = "No se pudo contactar al servidor, uso la voz del navegador";
         statusLine.classList.add("warn");
+        renderConnections();
       });
   }
 

@@ -398,3 +398,39 @@ body {
   .topbar { padding: 14px 16px; }
   .brand h1 { font-size: 1.25rem; }
 }
+
+/* ---------- Imágenes y Conexiones (v1.2) ---------- */
+.panel-images h2, .panel-links h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.image-form { display: flex; gap: 8px; margin-top: 12px; }
+.image-form input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel-2);
+  color: var(--text);
+  outline: none;
+  min-width: 0;
+}
+.image-form input:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.2); }
+.image-form input::placeholder { color: var(--muted); }
+.image-status { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); min-height: 1.2em; }
+.image-result { margin-top: 10px; }
+.image-result img { max-width: 100%; border-radius: 12px; border: 1px solid var(--border); display: block; }
+.image-history { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.history-thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); cursor: pointer; }
+.connection-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.connection-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; }
+.connection-list li:last-child { border-bottom: none; }
+.conn-state { color: var(--muted); text-align: right; }
+.link-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.link-grid a {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+.link-grid a:hover, .link-grid a:focus-visible { background: var(--cyan-soft); outline: none; }
+.hint.warn { color: #ffb454; }

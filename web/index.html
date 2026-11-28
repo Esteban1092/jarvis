@@ -80,10 +80,37 @@
       <button class="btn btn-send" type="submit">Enviar</button>
     </form>
   </section>
+
+  <section class="panel panel-images" aria-label="Imágenes">
+    <h2>Imágenes</h2>
+    <p class="hint">Describe lo que quieres y Jarvis la genera con Gemini.</p>
+    <p id="imageKeyNote" class="hint warn" hidden>Para generar imágenes falta la clave de Gemini en el servidor (GEMINI_API_KEY). Agrégala en Render &gt; Environment.</p>
+    <form id="imageForm" class="image-form">
+      <label class="sr-only" for="imageInput">Describe la imagen</label>
+      <input id="imageInput" type="text" placeholder="Ej.: un Porsche azul en la playa al atardecer" autocomplete="off">
+      <button class="btn btn-send" type="submit">Generar</button>
+    </form>
+    <p id="imageStatus" class="image-status" aria-live="polite"></p>
+    <div id="imageResult" class="image-result"></div>
+    <div id="imageHistory" class="image-history"></div>
+  </section>
+
+  <section class="panel panel-links" aria-label="Conexiones">
+    <h2>Conexiones</h2>
+    <ul id="connectionList" class="connection-list"></ul>
+    <p class="hint">Gmail, Calendario, Drive, Spotify e Instagram viven en Bro (Muse). Jarvis solo los abre en tu navegador.</p>
+    <div class="link-grid">
+      <a href="https://mail.google.com" target="_blank" rel="noopener">Gmail</a>
+      <a href="https://calendar.google.com" target="_blank" rel="noopener">Calendario</a>
+      <a href="https://drive.google.com" target="_blank" rel="noopener">Drive</a>
+      <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a>
+      <a href="https://www.instagram.com" target="_blank" rel="noopener">Instagram</a>
+    </div>
+  </section>
 </main>
 
 <footer class="footer">
-  <p>Jarvis v1 — funciona sin internet, salvo los servicios de voz del servidor.</p>
+  <p>Jarvis v1.2 — funciona sin internet, salvo los servicios de voz del servidor.</p>
 </footer>
 
 <script src="app.js"></script>
