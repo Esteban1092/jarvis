@@ -1,4 +1,4 @@
-# Jarvis v1 — asistente de voz en español
+# Jarvis v1.2 — asistente de voz en español
 
 Jarvis es el asistente personal de Esteban: habla en español, escucha por voz,
 tiene varios agentes (Ventas, Agenda, Sarita, Finanzas y General) y un modo
@@ -9,6 +9,12 @@ GitHub Codespaces.
 > `frontend/` y `backend/`) que pedía MongoDB y claves de servicios externos.
 > La v1 vive en la raíz del repo (`server.py`, `web/`, `agents.json`) y **no usa
 > esas carpetas**. No se borraron por precaución.
+
+## Qué tiene la v1.2
+
+- **Imágenes (v1.2)**: sección nueva en el HUD. Describe lo que quieres y Jarvis genera la imagen con Gemini (gemini-2.5-flash-image). Necesita GEMINI_API_KEY en el servidor; sin ella la sección avisa que falta la clave. Endpoint POST /api/image con {"prompt": "..."}.
+- **Conexiones (v1.2)**: sección nueva con el estado real de cada servicio (cerebro Gemini, imágenes, búsqueda en internet, voz y reconocimiento) y enlaces rápidos a Gmail, Calendario, Drive, Spotify e Instagram. Esas cuentas viven en Bro (Muse); Jarvis solo las abre en tu navegador.
+- **En la nube (v1.1.1)**: desplegado en Render como https://jarvis-0eit.onrender.com (plan Free, se duerme con la inactividad).
 
 ## Qué tiene la v1
 

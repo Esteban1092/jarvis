@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
 PORT = int(os.environ.get("PORT", os.environ.get("JARVIS_PORT", "8765")))
@@ -314,6 +314,37 @@ def gemini_reply(agent_id, message, context=None):
         return None
 
 
+def gemini_image(prompt):
+    """Genera una imagen con Gemini (gemini-2.5-flash-image).
+    Devuelve el data URI de la imagen o None si no hay clave o falla."""
+    import base64
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        return None
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseModalities": ["IMAGE"]},
+    }
+    url = ("https://generativelanguage.googleapis.com/v1beta/models/"
+           "gemini-2.5-flash-image:generateContent?key=" + key)
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.load(resp)
+        for part in data["candidates"][0]["content"]["parts"]:
+            inline = part.get("inlineData") or part.get("inline_data")
+            if inline and inline.get("data"):
+                mime = inline.get("mimeType", "image/png")
+                raw = base64.b64decode(inline["data"])
+                return "data:" + mime + ";base64," + base64.b64encode(raw).decode("ascii")
+        return None
+    except Exception as exc:  # noqa: BLE001
+        print(f"[gemini-image] error: {exc}")
+        return None
+
+
 # --- voz ------------------------------------------------------------------------
 def synthesize(text, voice):
     """Genera mp3 con edge-tts. Devuelve bytes o None si no está instalado."""
@@ -398,6 +429,7 @@ class Handler(BaseHTTPRequestHandler):
                 "stt": stt_available(),
                 "gemini": gemini_available(),
                 "web_search": True,
+                "images": gemini_available(),
                 "voice": DEFAULT_VOICE,
             })
         if path == "/api/agents":
@@ -465,6 +497,21 @@ class Handler(BaseHTTPRequestHandler):
                     source = "local"
             return self._send_json(
                 {"agent": agent_id, "reply": reply, "source": source})
+        if path == "/api/image":
+            data = self._read_json()
+            prompt = str(data.get("prompt", "")).strip()
+            if not prompt:
+                return self._send_json({"error": "describe la imagen"}, 400)
+            if not gemini_available():
+                return self._send_json({
+                    "error": ("imágenes no disponibles: falta la clave de "
+                              "Gemini en el servidor (GEMINI_API_KEY)"),
+                    "needs_key": True}, 503)
+            image = gemini_image(prompt)
+            if image is None:
+                return self._send_json(
+                    {"error": "no se pudo generar la imagen, inténtalo de nuevo"}, 502)
+            return self._send_json({"ok": True, "image": image, "prompt": prompt})
         if path == "/api/tts":
             data = self._read_json()
             text = str(data.get("text", "")).strip()[:MAX_TTS_CHARS]
