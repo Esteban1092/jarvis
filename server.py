@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
 PORT = int(os.environ.get("PORT", os.environ.get("JARVIS_PORT", "8765")))
@@ -45,6 +45,163 @@ with open(BASE_DIR / "agents.json", encoding="utf-8") as f:
     _registry = json.load(f)
 AGENTS = {a["id"]: a for a in _registry["agents"]}
 DEFAULT_AGENT = _registry.get("default_agent", "general")
+
+# --- skills (manuales de Bro: 301 SKILL.md en skills/) -------------------------
+SKILLS_DIR = BASE_DIR / "skills"
+_SKILL_INDEX = []
+
+
+def _skill_description(text):
+    """Descripción corta de un SKILL.md: frontmatter o primer párrafo."""
+    lines = text.splitlines()
+    if lines and lines[0].strip() == "---":
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            m = re.match(r"description:\s*[\"']?(.*?)[\"']?\s*$", line)
+            if m and m.group(1).strip():
+                return m.group(1).strip()[:200]
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or line == "---":
+            continue
+        line = re.sub(r"^[-*]\s+", "", line)
+        line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        line = line.replace("`", "")
+        if line:
+            return line[:200]
+    return ""
+
+
+def _load_skills():
+    """Índice de skills. En la nube se lee skills.json (un solo archivo
+    generado desde skills/*.md); en local se escanean los .md."""
+    bundle = BASE_DIR / "skills.json"
+    if bundle.exists():
+        try:
+            data = json.loads(bundle.read_text(encoding="utf-8"))
+            return [{
+                "name": s["name"], "group": s["group"],
+                "description": s.get("description", ""),
+                "content": s.get("content", ""),
+            } for s in data.get("skills", [])]
+        except Exception as exc:  # noqa: BLE001
+            print(f"[skills] no se pudo leer skills.json: {exc}")
+    index = []
+    if not SKILLS_DIR.exists():
+        return index
+    for group_dir in sorted(SKILLS_DIR.iterdir()):
+        if not group_dir.is_dir():
+            continue
+        for path in sorted(group_dir.glob("*.md")):
+            try:
+                text = path.read_text(encoding="utf-8")
+            except Exception:
+                continue
+            index.append({
+                "name": path.stem,
+                "group": group_dir.name,
+                "description": _skill_description(text),
+                "path": path,
+            })
+    return index
+
+
+def _skill_text(skill):
+    """Texto completo de una skill (del bundle o del archivo .md)."""
+    if skill.get("content"):
+        return skill["content"]
+    try:
+        return skill["path"].read_text(encoding="utf-8")
+    except Exception:
+        return ""
+
+
+_SKILL_INDEX = _load_skills()
+print(f"[skills] {len(_SKILL_INDEX)} skills cargadas")
+
+
+def find_skill(name):
+    wanted = (name or "").strip().replace("_", "-")
+    for skill in _SKILL_INDEX:
+        if skill["name"].replace("_", "-") == wanted:
+            return skill
+    return None
+
+
+# Palabras en español que apuntan a una skill (Esteban habla español y
+# las skills están en inglés).
+_SKILL_ALIASES = {
+    "vuelo": "flight-booking", "vuelos": "flight-booking",
+    "avion": "flight-booking", "aerolinea": "flight-booking",
+    "hotel": "hotel-booking", "hoteles": "hotel-booking",
+    "hospedaje": "hotel-booking",
+    "viaje": "trip-planning", "viajes": "trip-planning",
+    "viajar": "trip-planning", "vacaciones": "trip-planning",
+    "restaurante": "restaurant-reservations",
+    "mesa": "restaurant-reservations",
+    "reservar": "restaurant-reservations",
+    "comprar": "shopping", "compra": "shopping",
+    "tienda": "shopping", "producto": "shopping",
+    "regalo": "shopping", "regalos": "shopping",
+    "super": "groceries", "despensa": "groceries",
+    "musica": "music-discovery", "cancion": "music-discovery",
+    "playlist": "music-discovery",
+    "correo": "email-management", "email": "email-management",
+    "gmail": "email-management",
+    "calendario": "scheduling", "cita": "scheduling",
+    "documento": "documents", "presentacion": "documents",
+    "presupuesto": "financial-planning", "deudas": "financial-planning",
+    "finanzas": "financial-planning",
+    "salud": "health-review", "doctor": "health-review",
+    "ejercicio": "fitness-tracking", "gym": "fitness-tracking",
+    "entrenamiento": "fitness-tracking",
+    "evento": "event-tickets", "concierto": "event-tickets",
+    "boletos": "event-tickets",
+    "casa": "home-control", "luces": "home-control",
+    "podcast": "generate_podcast",
+    "ropa": "style-tryon", "zapatos": "style-tryon",
+    "probarme": "style-tryon",
+    "lugar": "place-discovery", "cafe": "place-discovery",
+    "parque": "place-discovery",
+    "rastrear": "flight-tracking",
+}
+
+_STOPWORDS = {"para", "como", "cuando", "donde", "este", "esta",
+              "esto", "esas", "esos", "hacer", "quiero",
+              "puedes", "tienes", "sobre", "entre", "desde",
+              "hasta", "tengo", "haber", "ser", "estar"}
+
+
+def match_skills(message, limit=2):
+    """Skills que encajan con el mensaje (alias en español o palabras
+    en inglés del nombre/descripción). Devuelve lista de índices."""
+    text = _norm(message)
+    words = [w for w in re.findall(r"[a-z0-9]+", text)
+             if len(w) >= 4 and w not in _STOPWORDS]
+    picked = []
+    for word in words:
+        target = _SKILL_ALIASES.get(word)
+        if target:
+            skill = find_skill(target)
+            if skill and skill not in picked:
+                picked.append(skill)
+    if picked:
+        return picked[:limit]
+    scored = []
+    for skill in _SKILL_INDEX:
+        name_words = skill["name"].replace("-", " ").replace("_", " ").split()
+        desc_words = re.findall(r"[a-z0-9]+", _norm(skill["description"]))
+        score = 0
+        for word in set(words):
+            if word in name_words:
+                score += 3
+            elif word in desc_words:
+                score += 1
+        if score >= 4:
+            scored.append((score, skill))
+    scored.sort(key=lambda item: -item[0])
+    return [skill for _score, skill in scored[:limit]]
 
 # --- estado perezoso de voz -----------------------------------------------------
 _tts_checked = False
@@ -282,10 +439,11 @@ def format_search_reply(results, query):
     return "\n".join(lines)
 
 
-def gemini_reply(agent_id, message, context=None):
+def gemini_reply(agent_id, message, context=None, skill_context=None):
     """Respuesta con Gemini (solo si hay GEMINI_API_KEY). None si falla.
     Si hay context (resultados de internet), se le pasan a Gemini para que
-    responda con información actual y no invente."""
+    responda con información actual y no invente. Si hay skill_context
+    (manuales de skills), se le pasan para que siga esos pasos."""
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         return None
@@ -295,6 +453,10 @@ def gemini_reply(agent_id, message, context=None):
         full += ("\n\nInformación actual de internet (úsala para responder "
                  "y no inventes datos; si algo no está ahí, dilo):\n"
                  + context)
+    if skill_context:
+        full += ("\n\nGuías (skills) para responder: son manuales de cómo "
+                 "hacer esta tarea. Síguelos para responder, sin recitarlos "
+                 "tal cual:\n" + skill_context)
     payload = {
         "system_instruction": {"parts": [{"text": agent["system_prompt"]}]},
         "contents": [{"parts": [{"text": full}]}],
@@ -430,6 +592,7 @@ class Handler(BaseHTTPRequestHandler):
                 "gemini": gemini_available(),
                 "web_search": True,
                 "images": gemini_available(),
+                "skills": len(_SKILL_INDEX),
                 "voice": DEFAULT_VOICE,
             })
         if path == "/api/agents":
@@ -438,6 +601,24 @@ class Handler(BaseHTTPRequestHandler):
                  "style": a["style"]}
                 for a in _registry["agents"]
             ]})
+        if path == "/api/skills":
+            return self._send_json({"skills": [
+                {"name": s["name"], "group": s["group"],
+                 "description": s["description"]}
+                for s in _SKILL_INDEX
+            ], "count": len(_SKILL_INDEX)})
+        if path.startswith("/api/skills/"):
+            name = urllib.parse.unquote(path[len("/api/skills/"):]).strip()
+            skill = find_skill(name)
+            if not skill:
+                return self._send_json({"error": "skill no encontrada"}, 404)
+            try:
+                content = _skill_text(skill)[:30000]
+            except Exception:
+                content = ""
+            return self._send_json({
+                "name": skill["name"], "group": skill["group"],
+                "description": skill["description"], "content": content})
         if path == "/api/search":
             qs = self.path.split("?", 1)[1] if "?" in self.path else ""
             query = urllib.parse.parse_qs(qs).get("q", [""])[0].strip()
@@ -471,6 +652,22 @@ class Handler(BaseHTTPRequestHandler):
             agent_id = route_agent(message, data.get("agent"))
             reply = None
             source = "local"
+            skills_used = []
+            skill_context = None
+            if data.get("skill"):
+                skill = find_skill(str(data.get("skill")))
+                if skill:
+                    skills_used = [skill]
+            else:
+                skills_used = match_skills(message)
+            if skills_used and gemini_available():
+                parts = []
+                for s in skills_used:
+                    text = _skill_text(s)[:4000]
+                    if text:
+                        parts.append(f"Skill “{s['name']}”:\n{text}")
+                if parts:
+                    skill_context = "\n\n".join(parts)
             if needs_search(message, agent_id):
                 query = _clean_search_query(message)
                 results = web_search(query)
@@ -478,7 +675,8 @@ class Handler(BaseHTTPRequestHandler):
                     context = "\n".join(
                         f"- {r['title']}: {r.get('snippet', '')} "
                         f"({r['url']})" for r in results[:5])
-                    reply = gemini_reply(agent_id, message, context)
+                    reply = gemini_reply(agent_id, message, context,
+                                         skill_context)
                     if reply is not None:
                         source = "web+gemini"
                     else:
@@ -490,13 +688,14 @@ class Handler(BaseHTTPRequestHandler):
                              "tenga internet y vuelve a intentarlo.")
                     source = "web-error"
             if reply is None:
-                reply = gemini_reply(agent_id, message)
+                reply = gemini_reply(agent_id, message, None, skill_context)
                 source = "gemini"
                 if reply is None:
                     reply = local_reply(agent_id, message)
                     source = "local"
             return self._send_json(
-                {"agent": agent_id, "reply": reply, "source": source})
+                {"agent": agent_id, "reply": reply, "source": source,
+                 "skills": [s["name"] for s in skills_used]})
         if path == "/api/image":
             data = self._read_json()
             prompt = str(data.get("prompt", "")).strip()
@@ -584,6 +783,7 @@ def main():
     print(f"TTS (edge-tts): {'sí' if tts_available() else 'no instalado'}")
     print(f"STT (faster-whisper): {'sí' if stt_available() else 'no instalado'}")
     print(f"Gemini: {'sí' if gemini_available() else 'no (respuestas locales)'}")
+    print(f"Skills: {len(_SKILL_INDEX)} cargadas")
     print("Para apagarlo: Ctrl+C")
     try:
         server.serve_forever()

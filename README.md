@@ -1,4 +1,4 @@
-# Jarvis v1.2 — asistente de voz en español
+# Jarvis v1.3 — asistente de voz en español
 
 Jarvis es el asistente personal de Esteban: habla en español, escucha por voz,
 tiene varios agentes (Ventas, Agenda, Sarita, Finanzas y General) y un modo
@@ -9,6 +9,10 @@ GitHub Codespaces.
 > `frontend/` y `backend/`) que pedía MongoDB y claves de servicios externos.
 > La v1 vive en la raíz del repo (`server.py`, `web/`, `agents.json`) y **no usa
 > esas carpetas**. No se borraron por precaución.
+
+## Qué tiene la v1.3
+
+- **Skills (v1.3)**: las 301 skills de Bro en `skills.json` (57 del sistema + 244 personalizadas, generadas desde `skills/*.md`, que es la fuente local y no se sube al repo). Jarvis las usa así: tú tocas una en la sección Skills y la usa en tu siguiente mensaje, o él elige sola según lo que le pidas (por ejemplo, "reserva un vuelo" usa flight-booking). Las skills son manuales de cómo hacer la tarea y solo funcionan con Gemini activo; Jarvis NO tiene las herramientas de Bro (Gmail, Calendario, navegador, pagos), así que te guía con los pasos pero no ejecuta esas acciones por ti. Endpoints GET /api/skills y GET /api/skills/<nombre>; /api/status muestra cuántas hay.
 
 ## Qué tiene la v1.2
 
