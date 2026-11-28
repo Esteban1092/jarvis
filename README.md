@@ -1,4 +1,4 @@
-# Jarvis v1.3 — asistente de voz en español
+# Jarvis v1.4 — asistente de voz en español
 
 Jarvis es el asistente personal de Esteban: habla en español, escucha por voz,
 tiene varios agentes (Ventas, Agenda, Sarita, Finanzas y General) y un modo
@@ -9,6 +9,10 @@ GitHub Codespaces.
 > `frontend/` y `backend/`) que pedía MongoDB y claves de servicios externos.
 > La v1 vive en la raíz del repo (`server.py`, `web/`, `agents.json`) y **no usa
 > esas carpetas**. No se borraron por precaución.
+
+## Qué tiene la v1.4
+
+- **Google (v1.4)**: Jarvis se conecta a la cuenta de Google de Esteban con OAuth 2.0 (solo lectura) y lee su Gmail y su Calendario. En el HUD, sección Conexiones, botón "Conectar Google" que abre /auth/google; al autorizar, guarda los tokens en tokens.json y muestra los últimos correos y los próximos eventos. Endpoints GET /auth/google, /auth/google/callback, /api/google/status, /api/gmail y /api/calendar; /api/status muestra "google". Requiere las variables GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en Render (cliente OAuth "Jarvis" en Google Cloud, redirect https://jarvis-0eit.onrender.com/auth/google/callback, scopes gmail.readonly y calendar.readonly). OJO: tokens.json vive en el disco efímero de Render — si se redepliega se pierde y hay que volver a conectar; nunca se sube al repo (está en .gitignore).
 
 ## Qué tiene la v1.3
 

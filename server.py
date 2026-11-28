@@ -13,8 +13,10 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import socket
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -22,7 +24,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
 PORT = int(os.environ.get("PORT", os.environ.get("JARVIS_PORT", "8765")))
@@ -202,6 +204,157 @@ def match_skills(message, limit=2):
             scored.append((score, skill))
     scored.sort(key=lambda item: -item[0])
     return [skill for _score, skill in scored[:limit]]
+
+
+# --- Google (Gmail + Calendario, solo lectura, con OAuth) ----------------------
+# Jarvis se conecta a la cuenta de Google de Esteban con OAuth 2.0. Las
+# credenciales del cliente (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) viven
+# en variables de entorno (Render > Environment), nunca en este archivo.
+# Los tokens del usuario se guardan en tokens.json (disco efímero de
+# Render: si se redepliega se pierde y hay que volver a conectar).
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
+GOOGLE_SCOPES = ("https://www.googleapis.com/auth/gmail.readonly "
+                 "https://www.googleapis.com/auth/calendar.readonly")
+TOKENS_FILE = BASE_DIR / "tokens.json"
+
+
+def _google_redirect_uri(host):
+    """URI de callback: en Render es la URL pública; en local, localhost."""
+    if host and "onrender.com" in host:
+        return "https://jarvis-0eit.onrender.com/auth/google/callback"
+    return f"http://{host or '127.0.0.1:8765'}/auth/google/callback"
+
+
+def _google_client():
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    return client_id, client_secret
+
+
+def _load_tokens():
+    try:
+        return json.loads(TOKENS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_tokens(tokens):
+    TOKENS_FILE.write_text(json.dumps(tokens), encoding="utf-8")
+
+
+def _google_refresh(tokens):
+    """Renueva el access token con el refresh token. True si quedó bien."""
+    client_id, client_secret = _google_client()
+    refresh = tokens.get("refresh_token", "")
+    if not client_id or not client_secret or not refresh:
+        return False
+    payload = urllib.parse.urlencode({
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "refresh_token": refresh,
+        "grant_type": "refresh_token",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        GOOGLE_TOKEN_URL, data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.load(resp)
+        tokens["access_token"] = data["access_token"]
+        tokens["expires_at"] = (int(time.time())
+                                + int(data.get("expires_in", 3600)))
+        _save_tokens(tokens)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[google] refresh error: {exc}")
+        return False
+
+
+def _google_access_token():
+    """Access token válido o None (sin conectar o sin poder renovar)."""
+    tokens = _load_tokens()
+    if not tokens.get("access_token"):
+        return None
+    if tokens.get("expires_at", 0) <= int(time.time()) + 60:
+        if not _google_refresh(tokens):
+            return None
+    return _load_tokens().get("access_token")
+
+
+def google_connected():
+    tokens = _load_tokens()
+    return bool(tokens.get("refresh_token"))
+
+
+def _google_api_get(url):
+    """GET a una API de Google con el token. Devuelve dict o None."""
+    token = _google_access_token()
+    if not token:
+        return None
+    req = urllib.request.Request(
+        url, headers={"Authorization": "Bearer " + token}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            tokens = _load_tokens()
+            if _google_refresh(tokens):
+                return _google_api_get(url)
+        print(f"[google] api error: {exc}")
+        return None
+    except Exception as exc:  # noqa: BLE001
+        print(f"[google] api error: {exc}")
+        return None
+
+
+def gmail_recent(count=5):
+    """Últimos correos: [{from, subject, snippet}]."""
+    data = _google_api_get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+        f"?maxResults={count}")
+    if not data:
+        return None
+    out = []
+    for msg in data.get("messages", [])[:count]:
+        detail = _google_api_get(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/"
+            + msg["id"]
+            + "?format=metadata&metadataHeaders=From&metadataHeaders=Subject")
+        if not detail:
+            continue
+        headers = {h["name"]: h["value"]
+                   for h in detail.get("payload", {}).get("headers", [])}
+        out.append({
+            "from": headers.get("From", ""),
+            "subject": headers.get("Subject", "(sin asunto)"),
+            "snippet": detail.get("snippet", ""),
+        })
+    return out
+
+
+def calendar_upcoming(count=5):
+    """Próximos eventos: [{summary, start}]."""
+    import datetime
+    now = datetime.datetime.now(
+        datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    data = _google_api_get(
+        "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+        f"?timeMin={urllib.parse.quote(now)}&maxResults={count}"
+        "&singleEvents=true&orderBy=startTime")
+    if not data:
+        return None
+    out = []
+    for ev in data.get("items", [])[:count]:
+        start = ev.get("start", {})
+        out.append({
+            "summary": ev.get("summary", "(sin título)"),
+            "start": start.get("dateTime", start.get("date", "")),
+        })
+    return out
 
 # --- estado perezoso de voz -----------------------------------------------------
 _tts_checked = False
@@ -593,6 +746,7 @@ class Handler(BaseHTTPRequestHandler):
                 "web_search": True,
                 "images": gemini_available(),
                 "skills": len(_SKILL_INDEX),
+                "google": google_connected(),
                 "voice": DEFAULT_VOICE,
             })
         if path == "/api/agents":
@@ -626,6 +780,89 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json({"error": "falta ?q="}, 400)
             return self._send_json(
                 {"query": query, "results": web_search(query)})
+        if path == "/auth/google":
+            client_id, _secret = _google_client()
+            if not client_id:
+                return self._send_json(
+                    {"error": "falta GOOGLE_CLIENT_ID en el servidor"}, 503)
+            host = self.headers.get("Host", "")
+            params = urllib.parse.urlencode({
+                "client_id": client_id,
+                "redirect_uri": _google_redirect_uri(host),
+                "response_type": "code",
+                "scope": GOOGLE_SCOPES,
+                "access_type": "offline",
+                "prompt": "consent",
+                "state": secrets.token_urlsafe(16),
+            })
+            self.send_response(302)
+            self.send_header("Location", GOOGLE_AUTH_URL + "?" + params)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path == "/auth/google/callback":
+            qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+            args = urllib.parse.parse_qs(qs)
+            code = (args.get("code") or [""])[0]
+            error = (args.get("error") or [""])[0]
+            if error or not code:
+                return self._send_json(
+                    {"error": "Google no autorizó la conexión"}, 400)
+            client_id, client_secret = _google_client()
+            host = self.headers.get("Host", "")
+            payload = urllib.parse.urlencode({
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": _google_redirect_uri(host),
+                "grant_type": "authorization_code",
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                GOOGLE_TOKEN_URL, data=payload,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    tokens = json.load(resp)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[google] token error: {exc}")
+                return self._send_json(
+                    {"error": "no se pudo completar la conexión"}, 502)
+            tokens["expires_at"] = (int(time.time())
+                                    + int(tokens.get("expires_in", 3600)))
+            _save_tokens(tokens)
+            self.send_response(302)
+            self.send_header("Location", "/?google=connected")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path == "/api/google/status":
+            info = {"connected": google_connected()}
+            if info["connected"]:
+                user = _google_api_get(GOOGLE_USERINFO_URL)
+                if user:
+                    info["email"] = user.get("email", "")
+            return self._send_json(info)
+        if path == "/api/gmail":
+            if not google_connected():
+                return self._send_json(
+                    {"error": "Google no conectado",
+                     "connect": "/auth/google"}, 503)
+            emails = gmail_recent()
+            if emails is None:
+                return self._send_json(
+                    {"error": "no se pudo leer el correo"}, 502)
+            return self._send_json({"emails": emails})
+        if path == "/api/calendar":
+            if not google_connected():
+                return self._send_json(
+                    {"error": "Google no conectado",
+                     "connect": "/auth/google"}, 503)
+            events = calendar_upcoming()
+            if events is None:
+                return self._send_json(
+                    {"error": "no se pudo leer el calendario"}, 502)
+            return self._send_json({"events": events})
         # archivos estáticos de web/
         if path in ("/", "/index.html"):
             target = WEB_DIR / "index.html"
