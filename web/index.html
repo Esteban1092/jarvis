@@ -95,6 +95,18 @@
     <div id="imageHistory" class="image-history"></div>
   </section>
 
+  <section class="panel panel-skills" aria-label="Skills">
+    <h2>Skills</h2>
+    <p class="hint"><span id="skillCount">Cargando skills…</span> Son los manuales de Bro para hacer tareas: vuelos, hoteles, compras, correos y más. Toca una para que Jarvis la use en tu siguiente mensaje, o déjalo que él elija sola según lo que le pidas.</p>
+    <form id="skillSearchForm" class="skill-search-form">
+      <label class="sr-only" for="skillSearch">Buscar skill</label>
+      <input id="skillSearch" type="text" placeholder="Buscar skill… (ej.: vuelo, hotel, comprar)" autocomplete="off">
+    </form>
+    <p id="skillActive" class="skill-active" hidden>Skill activa: <span id="skillActiveName"></span> <button id="skillClear" class="btn btn-clear" type="button">Quitar</button></p>
+    <ul id="skillList" class="skill-list"></ul>
+    <pre id="skillDetail" class="skill-detail" hidden></pre>
+  </section>
+
   <section class="panel panel-links" aria-label="Conexiones">
     <h2>Conexiones</h2>
     <ul id="connectionList" class="connection-list"></ul>
@@ -110,7 +122,7 @@
 </main>
 
 <footer class="footer">
-  <p>Jarvis v1.2 — funciona sin internet, salvo los servicios de voz del servidor.</p>
+  <p>Jarvis v1.3 — funciona sin internet, salvo los servicios de voz del servidor.</p>
 </footer>
 
 <script src="app.js"></script>

@@ -434,3 +434,29 @@ body {
 }
 .link-grid a:hover, .link-grid a:focus-visible { background: var(--cyan-soft); outline: none; }
 .hint.warn { color: #ffb454; }
+
+/* ---------- Skills (v1.3) ---------- */
+.panel-skills h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.skill-search-form { margin-top: 12px; }
+.skill-search-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel-2);
+  color: var(--text);
+  outline: none;
+  font: inherit;
+}
+.skill-search-form input:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.2); }
+.skill-search-form input::placeholder { color: var(--muted); }
+.skill-active { margin: 10px 0 0; font-size: 0.9rem; color: var(--cyan); }
+.btn-clear { padding: 4px 10px; font-size: 0.8rem; margin-left: 6px; }
+.skill-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.skill-item { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel-2); }
+.skill-item.is-active { border-color: var(--cyan); }
+.skill-name { font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--cyan); background: none; border: none; cursor: pointer; padding: 0; text-align: left; flex-shrink: 0; }
+.skill-desc { flex: 1; font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
+.skill-view { font: inherit; font-size: 0.8rem; color: var(--text); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; cursor: pointer; flex-shrink: 0; }
+.skill-view:hover { background: var(--cyan-soft); }
+.skill-detail { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel-2); font-size: 0.8rem; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; max-height: 320px; overflow-y: auto; }

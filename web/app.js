@@ -185,6 +185,90 @@
     });
   }
 
+  /* ---------- Skills ---------- */
+
+  var skillList = document.getElementById("skillList");
+  var skillSearch = document.getElementById("skillSearch");
+  var skillCount = document.getElementById("skillCount");
+  var skillActive = document.getElementById("skillActive");
+  var skillActiveName = document.getElementById("skillActiveName");
+  var skillClear = document.getElementById("skillClear");
+  var skillDetail = document.getElementById("skillDetail");
+  var allSkills = [];
+  var selectedSkill = null;
+
+  function renderSkillList(filter) {
+    if (!skillList) return;
+    var q = (filter || "").trim().toLowerCase();
+    skillList.innerHTML = "";
+    var shown = 0;
+    allSkills.forEach(function (skill) {
+      var hay = (skill.name + " " + (skill.description || "")).toLowerCase();
+      if (q && hay.indexOf(q) === -1) return;
+      if (shown >= 60) return;
+      shown++;
+      var li = document.createElement("li");
+      li.className = "skill-item" + (selectedSkill === skill.name ? " is-active" : "");
+      var name = document.createElement("button");
+      name.type = "button";
+      name.className = "skill-name";
+      name.textContent = skill.name;
+      name.addEventListener("click", function () {
+        selectedSkill = skill.name;
+        skillActiveName.textContent = skill.name;
+        skillActive.hidden = false;
+        renderSkillList(skillSearch ? skillSearch.value : "");
+      });
+      var desc = document.createElement("span");
+      desc.className = "skill-desc";
+      desc.textContent = skill.description || "";
+      var view = document.createElement("button");
+      view.type = "button";
+      view.className = "skill-view";
+      view.textContent = "Ver";
+      view.addEventListener("click", function () {
+        fetch("/api/skills/" + encodeURIComponent(skill.name))
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            skillDetail.hidden = false;
+            skillDetail.textContent = (data && data.content) ? data.content : "No se pudo cargar la skill.";
+          })
+          .catch(function () {
+            skillDetail.hidden = false;
+            skillDetail.textContent = "No se pudo cargar la skill.";
+          });
+      });
+      li.appendChild(name);
+      li.appendChild(desc);
+      li.appendChild(view);
+      skillList.appendChild(li);
+    });
+    if (skillCount) skillCount.textContent = allSkills.length + " skills cargadas.";
+  }
+
+  function loadSkills() {
+    fetch("/api/skills")
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        allSkills = (data && Array.isArray(data.skills)) ? data.skills : [];
+        renderSkillList("");
+      })
+      .catch(function () {
+        if (skillCount) skillCount.textContent = "No se pudieron cargar las skills.";
+      });
+  }
+
+  if (skillSearch) {
+    skillSearch.addEventListener("input", function () { renderSkillList(skillSearch.value); });
+  }
+  if (skillClear) {
+    skillClear.addEventListener("click", function () {
+      selectedSkill = null;
+      skillActive.hidden = true;
+      renderSkillList(skillSearch ? skillSearch.value : "");
+    });
+  }
+
   /* ---------- Estado del servidor y agentes ---------- */
 
   function renderStatus() {
@@ -287,7 +371,7 @@
     fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: clean, agent: selectedAgent })
+      body: JSON.stringify({ message: clean, agent: selectedAgent, skill: selectedSkill })
     })
       .then(function (res) { return res.json(); })
       .then(function (data) {
@@ -296,7 +380,8 @@
         var reply = (data && data.reply) ? data.reply : "No recibí respuesta del servidor.";
         var agentName = (data && data.agent) ? data.agent : "Jarvis";
         var source = (data && data.source) ? " · " + data.source : "";
-        addMessage("jarvis", reply, "Jarvis — " + agentName + source);
+        var skills = (data && data.skills && data.skills.length) ? " · skill: " + data.skills.join(", ") : "";
+        addMessage("jarvis", reply, "Jarvis — " + agentName + source + skills);
         if (voiceEnabled) hablar(reply);
       })
       .catch(function () {
@@ -653,6 +738,7 @@
 
   loadStatus();
   loadAgents();
+  loadSkills();
   setOrbFromState();
   requestAnimationFrame(drawWave);
 })();
